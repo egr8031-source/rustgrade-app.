@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RustGrade</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10151d;color:#eef2f7;font:16px Arial,sans-serif}
+header{padding:22px;background:#192331;border-bottom:1px solid #2c3949}h1{margin:0;font-size:25px}
+main{padding:16px;max-width:760px;margin:auto}.muted{color:#9eacbd}.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.card,section{background:#192331;border:1px solid #2c3949;border-radius:14px;padding:15px;margin:12px 0}
+.num{font-size:25px;font-weight:bold;margin-top:8px}label{display:block;margin:10px 0 5px;color:#bac6d4}
+input,select,button{width:100%;padding:12px;border-radius:9px;border:1px solid #43546a;background:#101923;color:white;font-size:15px}
+button{background:#267b55;border:0;font-weight:bold;margin-top:12px}button.secondary{background:#34465b}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.entry{padding:10px 0;border-bottom:1px solid #344253}
+small{color:#aebaca}.warn{color:#ffcb70}.tabs{display:flex;gap:8px;flex-wrap:wrap}.tabs button{width:auto}
+</style></head><body>
+<header><h1>RustGrade</h1><div class="muted">Личная статистика • офлайн-режим</div></header>
+<main>
+<div class="cards">
+ <div class="card"><small>Записей</small><div class="num" id="count">0</div></div>
+ <div class="card"><small>Общая стоимость</small><div class="num" id="cost">0</div></div>
+ <div class="card"><small>Стоимость результатов</small><div class="num" id="value">0</div></div>
+ <div class="card"><small>Баланс / ROI</small><div class="num" id="roi">0 / 0%</div></div>
+</div>
+<section><h2>Добавить результат</h2>
+<label>Тип</label><select id="kind"><option value="case">Открытие кейса</option><option value="upgrade">Апгрейд</option></select>
+<label>Название кейса / предмета</label><input id="name" placeholder="Например, Case или предмет">
+<div class="row"><div><label>Стоимость / ставка</label><input id="costIn" type="number" min="0" step="0.01" placeholder="0"></div>
+<div><label>Полученный предмет (цена)</label><input id="valueIn" type="number" min="0" step="0.01" placeholder="0"></div></div>
+<button onclick="add()">Сохранить запись</button>
+</section>
+<section><h2>История</h2><div id="history" class="muted">Пока нет записей</div>
+<button class="secondary" onclick="exportData()">Экспорт резервной копии</button>
+<label>Импорт резервной копии</label><input type="file" id="importFile" accept=".json,application/json" onchange="importData(event)">
+</section>
+<section><h2>Проверка честности (Provably Fair)</h2>
+<p class="warn">Проверка прошлых раундов требует точного алгоритма RustGrade: формулы Roll и преобразования HMAC. Пока алгоритм не подтверждён, приложение не будет выдавать ложный результат.</p>
+<p class="muted">Не вводи сюда действующий секретный Server Seed. Используются только раскрытые seed завершённых раундов.</p>
+</section>
+</main>
+<script>
+const key='rustgrade_records_v1'; let records=[];
+try{records=JSON.parse(localStorage.getItem(key)||'[]')}catch(e){records=[]}
+function save(){localStorage.setItem(key,JSON.stringify(records));render()}
+function add(){
+ const name=document.getElementById('name').value.trim();
+ const cost=Number(document.getElementById('costIn').value), value=Number(document.getElementById('valueIn').value);
+ if(!name||!Number.isFinite(cost)||!Number.isFinite(value)||cost<0||value<0){alert('Заполни название и обе цены корректно');return}
+ records.unshift({kind:document.getElementById('kind').value,name,cost,value,date:new Date().toISOString()});
+ document.getElementById('name').value='';document.getElementById('costIn').value='';document.getElementById('valueIn').value='';save();
+}
+function render(){
+ let cost=records.reduce((s,r)=>s+r.cost,0), value=records.reduce((s,r)=>s+r.value,0);
+ document.getElementById('count').textContent=records.length;
+ document.getElementById('cost').textContent=cost.toFixed(2);
+ document.getElementById('value').textContent=value.toFixed(2);
+ document.getElementById('roi').textContent=(value-cost).toFixed(2)+' / '+(cost?((value-cost)/cost*100).toFixed(1):'0')+'%';
+ document.getElementById('history').innerHTML=records.length?records.map((r,i)=>`<div class="entry"><b>${esc(r.name)}</b> <small>${r.kind==='case'?'Кейс':'Апгрейд'} • ${new Date(r.date).toLocaleString()}</small><br>Ставка: ${r.cost.toFixed(2)} → Результат: ${r.value.toFixed(2)} <b>${r.value>r.cost?'HOT':r.value<r.cost?'COLD':'EVEN'}</b> <button class="secondary" onclick="removeRecord(${i})">Удалить</button></div>`).join(''):'Пока нет записей';
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function removeRecord(i){records.splice(i,1);save()}
+function exportData(){const b=new Blob([JSON.stringify(records,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='rustgrade-backup.json';a.click();URL.revokeObjectURL(a.href)}
+function importData(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d))throw 0;records=d;save();alert('Импорт завершён')}catch(_){alert('Не удалось прочитать резервную копию')}};r.readAsText(f)}
+render();
+</script></body></html>
